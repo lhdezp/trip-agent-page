@@ -1,4 +1,5 @@
 import { AUTH_STORAGE_KEY } from "./config.js";
+import "./pwa.js";
 
 const form = document.querySelector("#login-form");
 const secretInput = document.querySelector("#secret");

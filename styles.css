@@ -136,6 +136,7 @@ a {
   margin: 0 auto;
   padding: 28px 24px 8px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
@@ -1104,6 +1105,58 @@ a {
   margin-top: 6px;
 }
 
+/* --- PWA install -------------------------------------------------------- */
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.install-login-button {
+  margin-top: 14px;
+}
+
+.install-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(2, 6, 23, 0.62);
+}
+
+.install-dialog {
+  width: min(440px, 100%);
+  padding: 26px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 24px 60px rgba(2, 6, 23, 0.4);
+}
+
+.install-dialog-title {
+  margin-bottom: 12px;
+  font-size: 1.15rem;
+}
+
+.install-steps {
+  margin: 0 0 20px;
+  padding-left: 22px;
+  display: grid;
+  gap: 8px;
+  font-size: 0.95rem;
+  line-height: 1.45;
+}
+
+.install-steps li::marker {
+  color: var(--brand);
+  font-weight: 700;
+}
+
 /* --- Responsive --------------------------------------------------------- */
 
 @media (max-width: 900px) {
@@ -1120,6 +1173,11 @@ a {
 @media (max-width: 620px) {
   .site-header {
     padding: 20px 16px 6px;
+  }
+
+  .header-actions {
+    width: 100%;
+    justify-content: flex-end;
   }
 
   .layout {

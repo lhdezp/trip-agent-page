@@ -1,4 +1,5 @@
 import { API_BASE, AUTH_STORAGE_KEY } from "./config.js";
+import "./pwa.js";
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 const MAX_MPG = 30;

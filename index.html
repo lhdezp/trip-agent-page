@@ -9,7 +9,43 @@
   <!-- connect-src must match API_BASE in config.js -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; connect-src 'self' https://104.168.46.117; form-action 'self'; object-src 'none'; base-uri 'none'">
   <title>Truck Load Analyzer</title>
+  <meta name="description" content="Analizá capturas de ofertas de carga de camión: ruta, costos de diésel, clima, mercado y precios sugeridos para negociar.">
+  <meta name="application-name" content="Truck Load Analyzer">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://trip-agent-page.vercel.app/">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon-180.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Load Analyzer">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Truck Load Analyzer">
+  <meta property="og:title" content="Truck Load Analyzer">
+  <meta property="og:description" content="Analizá capturas de ofertas de carga de camión: ruta, costos de diésel, clima, mercado y precios sugeridos para negociar.">
+  <meta property="og:url" content="https://trip-agent-page.vercel.app/">
+  <meta property="og:image" content="https://trip-agent-page.vercel.app/icons/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Truck Load Analyzer: un camión blanco sobre fondo verde">
+  <meta property="og:locale" content="es_AR">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Truck Load Analyzer">
+  <meta name="twitter:description" content="Analizá capturas de ofertas de carga de camión: ruta, costos de diésel, clima, mercado y precios sugeridos para negociar.">
+  <meta name="twitter:image" content="https://trip-agent-page.vercel.app/icons/og-image.png">
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebApplication",
+      "name": "Truck Load Analyzer",
+      "url": "https://trip-agent-page.vercel.app/",
+      "description": "Analizá capturas de ofertas de carga de camión: ruta, costos de diésel, clima, mercado y precios sugeridos para negociar.",
+      "applicationCategory": "BusinessApplication",
+      "operatingSystem": "Any",
+      "inLanguage": "es"
+    }
+  </script>
   <link rel="stylesheet" href="styles.css">
   <script type="module" src="app.js"></script>
 </head>
@@ -24,7 +60,8 @@
         <h1>Analizá una oferta de carga</h1>
       </div>
     </div>
-    <div class="logout-form">
+    <div class="header-actions">
+      <button id="install-button" type="button" class="button button-ghost" hidden>📲 Instalar app</button>
       <button id="logout-button" type="button" class="button button-ghost">Salir</button>
     </div>
   </header>

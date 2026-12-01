@@ -8,7 +8,15 @@
   <meta name="theme-color" content="#0b1220" media="(prefers-color-scheme: dark)">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; form-action 'self'; object-src 'none'; base-uri 'none'">
   <title>Ingresar · Truck Load Analyzer</title>
+  <meta name="description" content="Ingresá a Truck Load Analyzer con tu clave de acceso.">
+  <meta name="robots" content="noindex">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon-180.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Load Analyzer">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <link rel="stylesheet" href="styles.css">
   <script type="module" src="login.js"></script>
 </head>
@@ -34,6 +42,8 @@
         <div id="login-error" class="alert alert-error" role="alert" hidden></div>
         <button type="submit" class="button button-primary button-block">Entrar</button>
       </form>
+
+      <button id="install-button" type="button" class="button button-secondary button-block install-login-button" hidden>📲 Instalar app</button>
 
       <p id="login-help" class="hint hint-center">La clave se guarda únicamente en este navegador. Si no la conocés, pedila a quien administra el servidor.</p>
     </section>

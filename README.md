@@ -11,7 +11,24 @@ anywhere static files can, and it talks to the API over HTTP.
   `localStorage` and sent as `Authorization: Bearer <key>` on `POST /analyze`.
   The API already supports bearer auth, so no server-side auth changes are needed.
 - `config.js` — **the only file you edit before deploying** (see below).
-- `styles.css`, `favicon.svg` — copied from the API's built-in UI.
+- `styles.css`, `favicon.svg` — UI styles and brand mark.
+
+## Installable web app (PWA)
+
+- `manifest.webmanifest` + `icons/` — app identity, colors and icons
+  (192/512, maskable and the iOS `apple-touch-icon`).
+- `sw.js` — service worker for the offline app shell. Navigation is
+  network-first so a new deploy shows up immediately; static assets use
+  stale-while-revalidate. API calls are cross-origin and never intercepted.
+- `pwa.js` — registers the service worker and wires the **"Instalar app"**
+  button, shown both on the login page and in the main header:
+  - Android/Chromium: triggers the native `beforeinstallprompt` dialog.
+  - iOS Safari: opens a short guide (Share → "Add to Home Screen"), because
+    iOS does not allow install prompts from code.
+  - Hidden automatically when the app already runs in standalone mode.
+
+App metadata (description, canonical, Open Graph, Twitter Card and JSON-LD
+`WebApplication`) lives in the `<head>` of `index.html`.
 
 ## Configure before deploying
 
