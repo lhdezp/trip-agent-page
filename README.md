@@ -15,13 +15,12 @@ anywhere static files can, and it talks to the API over HTTP.
 
 ## Configure before deploying
 
-1. Set `API_BASE` in `config.js` to the public origin of your deployed API
-   (no trailing slash), e.g. `https://api.truck-analyzer.com`.
-2. In `index.html`, make the `connect-src` entry of the
-   `Content-Security-Policy` meta tag match `API_BASE`.
-3. On the **API** side, allow this page's origin via `ALLOWED_ORIGINS`
-   (comma-separated list), e.g. `ALLOWED_ORIGINS=https://your-page.vercel.app`.
-   Without this, the browser blocks every request (CORS).
+1. `API_BASE` in `config.js` already points to `https://104.168.46.117`.
+   If the API moves, update it and the matching `connect-src` origin in the
+   `Content-Security-Policy` meta tag of `index.html`.
+2. On the **API** side, allow this page's origin via `ALLOWED_ORIGINS`
+   (comma-separated list), e.g. `ALLOWED_ORIGINS=https://your-page.vercel.app`,
+   and restart the service. Without this, the browser blocks every request (CORS).
 
 ## Deploy to Vercel
 
