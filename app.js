@@ -2,8 +2,6 @@ import { API_BASE, AUTH_STORAGE_KEY } from "./config.js";
 import "./pwa.js";
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
-const MAX_MPG = 30;
-const MPG_STORAGE_KEY = "trip-agent:mpg";
 const ALLOWED_IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
 
 const state = {
@@ -45,7 +43,6 @@ const dom = {
   imagePreview: document.querySelector("#image-preview"),
   previewImg: document.querySelector("#preview-img"),
   removeImage: document.querySelector("#remove-image"),
-  mpgInput: document.querySelector("#mpg-input"),
   geolocateButton: document.querySelector("#geolocate-button"),
   locationStatus: document.querySelector("#location-status"),
   gpsCard: document.querySelector("#gps-card"),
@@ -86,6 +83,11 @@ const LEVELS = {
   green: { label: "Óptima", tone: "green" },
   yellow: { label: "Media", tone: "yellow" },
   red: { label: "Mínima", tone: "red" },
+};
+const POSTED_LEVEL = {
+  green: { label: "Verde", tone: "green" },
+  yellow: { label: "Amarillo", tone: "yellow" },
+  red: { label: "Rojo", tone: "red" },
 };
 const COVERAGE = {
   state: "Estado",
@@ -331,6 +333,27 @@ function tollText(value) {
   return "No disponible";
 }
 
+function accessorialHint(calc) {
+  if (!isFiniteNumber(calc?.accessorial_total) || Number(calc.accessorial_total) <= 0) {
+    return null;
+  }
+  const parts = [];
+  if (calc.extra_stops) {
+    parts.push(`${calc.extra_stops} parada(s) extra ${money(calc.extra_stops_cost)}`);
+  }
+  if (isFiniteNumber(calc.liftgate_cost) && Number(calc.liftgate_cost) > 0) {
+    parts.push(`liftgate ${money(calc.liftgate_cost)}`);
+  }
+  parts.push(`total ${money(calc.accessorial_total)}`);
+  return el(
+    "p",
+    {
+      class: "hint",
+      text: `Cargos extra incluidos en los precios: ${parts.join(" · ")}`,
+    },
+  );
+}
+
 function weightText(load, calc) {
   const weightClass = WEIGHT[calc?.weight_class] || "n/d";
   if (!isFiniteNumber(load?.weight_lbs)) return weightClass;
@@ -435,6 +458,7 @@ function renderHero(data) {
       { class: "hero-stats" },
       stat("Pedido recomendado", money(recommendedAsk)),
       stat("Tarifa publicada", money(calc.posted_rate)),
+      stat("Nivel de la oferta", POSTED_LEVEL[calc.posted_level]?.label || "n/d"),
       stat("Margen vs. costo", money(calc.margin_vs_cost)),
     ),
   );
@@ -532,7 +556,12 @@ function renderNegotiation(data) {
         { class: "price-details" },
         detail("$/mi total", rpm(level?.rate_per_total_mile)),
         detail("$/mi cargado", rpm(level?.rate_per_loaded_mile)),
+        detail("Chofer", money(level?.driver_pay)),
+        detail("Neto dueño", money(level?.owner_net)),
       ),
+      level?.owner_net_note
+        ? el("p", { class: "hint", text: level.owner_net_note })
+        : null,
     );
   });
   const phrases = (neg.broker_phrases || []).map((phrase) =>
@@ -544,8 +573,8 @@ function renderNegotiation(data) {
     ),
   );
   const basis =
-    neg.basis === "market-anchored"
-      ? "Anclado al mercado"
+    neg.basis === "rate-based"
+      ? "Rates por milla + extras"
       : "Heurística de costos";
   return card(
     "Precios y negociación",
@@ -595,6 +624,7 @@ function renderCosts(data) {
       metric("Piso de costo", money(calc.cost_floor)),
       metric("Margen vs. costo", money(calc.margin_vs_cost)),
     ),
+    accessorialHint(calc),
     el("p", {
       class: "hint",
       text: `Cobertura de diésel: ${coverage}${period}`,
@@ -782,6 +812,7 @@ function renderLoad(data) {
     ? money(load.posted_rate)
     : money(calc.posted_rate);
   const missing = load.missing_fields || [];
+  const evidence = Object.entries(load.evidence || {});
   return card(
     "Datos de la carga",
     el(
@@ -802,6 +833,22 @@ function renderLoad(data) {
     ),
     stops.length
       ? el("div", { class: "subsection" }, el("h3", { text: "Paradas" }), el("div", { class: "stops" }, ...stops.map(stopItem)))
+      : null,
+    evidence.length
+      ? el(
+          "details",
+          { class: "details" },
+          el("summary", { text: "Evidencia de la captura" }),
+          el(
+            "ul",
+            { class: "plain-list" },
+            ...evidence.map(([field, literal]) =>
+              el("li", {
+                text: `${String(field).replace(/[._]/g, " ")}: “${literal}”`,
+              }),
+            ),
+          ),
+        )
       : null,
     load.notes ? el("p", { class: "note", text: load.notes }) : null,
     missing.length
@@ -904,7 +951,7 @@ function showResultsError(message) {
       el("div", { class: "alert alert-error" }, el("strong", { text: "Error" }), message),
       el("p", {
         class: "hint",
-        text: "Revisá la captura, el MPG y la ubicación, y volvé a intentar.",
+        text: "Revisá la captura y la ubicación, y volvé a intentar.",
       }),
     ),
   );
@@ -935,14 +982,6 @@ function showAuthError() {
   dom.results.hidden = false;
   dom.emptyState.hidden = true;
   dom.resultsStatus.textContent = "La clave de acceso no es válida.";
-}
-
-function parseMpg(raw) {
-  const normalized = String(raw ?? "").trim().replace(",", ".");
-  if (!normalized) return null;
-  const value = Number(normalized);
-  if (!Number.isFinite(value) || value <= 0 || value > MAX_MPG) return null;
-  return value;
 }
 
 function clearFormError() {
@@ -1136,21 +1175,10 @@ async function submitAnalysis(event) {
     showFormError("Subí una captura de la oferta para continuar.", dom.dropzone);
     return;
   }
-  const mpg = parseMpg(dom.mpgInput.value);
-  if (mpg === null) {
-    showFormError(`Ingresá un MPG válido entre 0 y ${MAX_MPG}.`, dom.mpgInput);
-    return;
-  }
   const location = currentLocation();
   if (!location) {
     showFormError("Usá tu ubicación GPS o escribí ciudad y estado.", dom.locationInput);
     return;
-  }
-
-  try {
-    window.localStorage.setItem(MPG_STORAGE_KEY, String(mpg));
-  } catch {
-    // Storage can be unavailable in private mode; it is optional.
   }
 
   setLoading(true);
@@ -1168,7 +1196,6 @@ async function submitAnalysis(event) {
       },
       body: JSON.stringify({
         images_base64: [state.imageDataUrl],
-        mpg,
         location,
       }),
     });
@@ -1286,7 +1313,6 @@ function bindEvents() {
     }
   });
 
-  dom.mpgInput.addEventListener("input", clearFormError);
   dom.locationInput.addEventListener("input", () => {
     clearFormError();
     if (!state.gps) {
@@ -1318,8 +1344,8 @@ function init() {
   }
 
   try {
-    const saved = window.localStorage.getItem(MPG_STORAGE_KEY);
-    if (saved && parseMpg(saved) !== null) dom.mpgInput.value = saved;
+    // The API now uses a fixed server-side MPG; clean up the legacy key.
+    window.localStorage.removeItem("trip-agent:mpg");
   } catch {
     // Ignore unavailable storage.
   }

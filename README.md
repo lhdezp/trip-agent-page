@@ -6,7 +6,7 @@ anywhere static files can, and it talks to the API over HTTP.
 
 ## How it works
 
-- `index.html` + `app.js` — the analysis UI (screenshot upload, MPG, location).
+- `index.html` + `app.js` — the analysis UI (screenshot upload, location).
 - `login.html` + `login.js` — entry screen. The API access key is stored in
   `localStorage` and sent as `Authorization: Bearer <key>` on `POST /analyze`.
   The API already supports bearer auth, so no server-side auth changes are needed.
@@ -58,5 +58,9 @@ no build command, output directory is the repo root.
   tool that is the same trust model as the API's cookie sessions.
 - Geolocation requires HTTPS, which Vercel provides. The manual
   city/state input still works as a fallback.
+- Fuel efficiency is a fixed server-side setting (`assumed_mpg` in the API's
+  config); the form no longer asks for MPG and the request body only sends
+  `images_base64` and `location`. Price levels come from the server's
+  per-mile rates plus extra-stop and liftgate fees.
 - `GET /health` and `GET /info` on the API remain public; the UI only needs
   `POST /analyze` (plus bearer auth when `API_SECRET` is set on the server).
