@@ -58,6 +58,8 @@ const dom = {
   resultsStatus: document.querySelector("#results-status"),
   emptyState: document.querySelector("#empty-state"),
   toast: document.querySelector("#toast"),
+  historyList: document.querySelector("#history-list"),
+  historyStatus: document.querySelector("#history-status"),
 };
 
 const moneyFormatter = new Intl.NumberFormat("en-US", {
@@ -66,6 +68,10 @@ const moneyFormatter = new Intl.NumberFormat("en-US", {
 });
 const integerFormatter = new Intl.NumberFormat("en-US", {
   maximumFractionDigits: 0,
+});
+const historyDateFormatter = new Intl.DateTimeFormat("es-AR", {
+  dateStyle: "medium",
+  timeStyle: "short",
 });
 
 const RECOMMENDATION = {
@@ -812,7 +818,7 @@ function renderLoad(data) {
     ? money(load.posted_rate)
     : money(calc.posted_rate);
   const missing = load.missing_fields || [];
-  const evidence = Object.entries(load.evidence || {});
+  const evidence = load.evidence || [];
   return card(
     "Datos de la carga",
     el(
@@ -842,9 +848,9 @@ function renderLoad(data) {
           el(
             "ul",
             { class: "plain-list" },
-            ...evidence.map(([field, literal]) =>
+            ...evidence.map((item) =>
               el("li", {
-                text: `${String(field).replace(/[._]/g, " ")}: “${literal}”`,
+                text: `${String(item.field).replace(/[._]/g, " ")}: “${item.quote}”`,
               }),
             ),
           ),
@@ -1234,6 +1240,7 @@ async function submitAnalysis(event) {
     dom.resultsStatus.textContent = "Análisis listo.";
     revealResults();
     showToast("Análisis listo.");
+    void loadHistory();
   } catch {
     showResultsError(
       "No se pudo conectar con la API. Revisá tu conexión, el valor de API_BASE en config.js y la configuración CORS del servidor, y volvé a intentar.",
@@ -1328,6 +1335,132 @@ function bindEvents() {
   });
 }
 
+function relativeTime(iso) {
+  const then = new Date(iso).getTime();
+  if (!Number.isFinite(then)) return "";
+  const minutes = Math.max(0, Math.round((Date.now() - then) / 60000));
+  if (minutes < 1) return "ahora mismo";
+  if (minutes < 60) return `hace ${minutes} min`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `hace ${hours} h`;
+  const days = Math.round(hours / 24);
+  if (days < 7) return `hace ${days} d`;
+  return `hace ${Math.round(days / 7)} sem`;
+}
+
+// `location` in the history is the JSON string of the LocationInput sent.
+function historyLocationText(raw) {
+  if (typeof raw !== "string" || !raw.trim()) return "Ubicación n/d";
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed?.text) return parsed.text;
+    if (isFiniteNumber(parsed?.lat) && isFiniteNumber(parsed?.lon)) {
+      return `GPS (${Number(parsed.lat).toFixed(3)}, ${Number(parsed.lon).toFixed(3)})`;
+    }
+    return "Ubicación n/d";
+  } catch {
+    return raw;
+  }
+}
+
+function historyRow(item) {
+  const created = new Date(item.created_at);
+  const dateLabel = Number.isFinite(created.getTime())
+    ? `${historyDateFormatter.format(created)} · ${relativeTime(item.created_at)}`
+    : relativeTime(item.created_at) || "n/d";
+  const stats = [
+    isFiniteNumber(item.posted_rate) ? `publicada ${money(item.posted_rate)}` : null,
+    isFiniteNumber(item.recommended_ask) ? `pedido ${money(item.recommended_ask)}` : null,
+    isFiniteNumber(item.total_miles) ? miles(item.total_miles) : null,
+  ].filter(Boolean);
+  const row = el(
+    "button",
+    { class: "history-item", type: "button", "data-id": item.id },
+    el(
+      "span",
+      { class: "history-item-head" },
+      el("span", { class: "history-item-date", text: dateLabel }),
+      item.interface === "telegram"
+        ? el("span", { class: "pill tone-unknown", text: "TG" })
+        : null,
+    ),
+    el("span", { class: "history-item-location", text: historyLocationText(item.location) }),
+    stats.length
+      ? el("span", { class: "history-item-stats", text: stats.join(" · ") })
+      : null,
+  );
+  row.addEventListener("click", () => openStoredAnalysis(item.id, row));
+  return row;
+}
+
+async function loadHistory() {
+  const apiKey = storedApiKey();
+  dom.historyStatus.textContent = "Cargando historial…";
+  try {
+    const response = await fetch(`${API_BASE}/history?limit=20`, {
+      credentials: "omit",
+      headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {},
+    });
+    if (response.status === 401) {
+      dom.historyStatus.textContent = "Necesitás una clave de acceso válida para ver el historial.";
+      return;
+    }
+    if (!response.ok) {
+      dom.historyStatus.textContent = "No se pudo cargar el historial. Volvé a intentar en un momento.";
+      return;
+    }
+    const payload = await response.json();
+    const analyses = Array.isArray(payload?.analyses) ? payload.analyses : [];
+    dom.historyList.replaceChildren(...analyses.map(historyRow));
+    dom.historyStatus.textContent = analyses.length
+      ? ""
+      : "Todavía no hay análisis guardados.";
+  } catch {
+    dom.historyStatus.textContent = "No se pudo cargar el historial. Volvé a intentar en un momento.";
+  }
+}
+
+let openingAnalysis = null;
+
+async function openStoredAnalysis(analysisId, button) {
+  if (openingAnalysis) return;
+  openingAnalysis = analysisId;
+  button?.classList.add("is-busy");
+  try {
+    const apiKey = storedApiKey();
+    const response = await fetch(`${API_BASE}/analyses/${analysisId}`, {
+      credentials: "omit",
+      headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {},
+    });
+    if (response.status === 404) {
+      dom.historyStatus.textContent = "Ese análisis ya no existe en el servidor.";
+      return;
+    }
+    if (response.status === 401) {
+      showAuthError();
+      return;
+    }
+    if (!response.ok) {
+      dom.historyStatus.textContent = `No se pudo abrir el análisis (estado ${response.status}).`;
+      return;
+    }
+    const payload = await response.json();
+    if (!payload || typeof payload !== "object") {
+      dom.historyStatus.textContent = "El análisis guardado no tiene el formato esperado.";
+      return;
+    }
+    dom.historyStatus.textContent = "";
+    renderResults(payload);
+    dom.resultsStatus.textContent = "Análisis guardado cargado.";
+    revealResults();
+  } catch {
+    dom.historyStatus.textContent = "No se pudo abrir el análisis guardado. Volvé a intentar.";
+  } finally {
+    openingAnalysis = null;
+    button?.classList.remove("is-busy");
+  }
+}
+
 function init() {
   const logoutButton = document.querySelector("#logout-button");
   if (logoutButton) {
@@ -1351,6 +1484,7 @@ function init() {
   }
   setLocationStatus("Sin ubicación.");
   bindEvents();
+  loadHistory();
 }
 
 init();

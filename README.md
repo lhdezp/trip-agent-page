@@ -62,5 +62,9 @@ no build command, output directory is the repo root.
   config); the form no longer asks for MPG and the request body only sends
   `images_base64` and `location`. Price levels come from the server's
   per-mile rates plus extra-stop and liftgate fees.
-- `GET /health` and `GET /info` on the API remain public; the UI only needs
-  `POST /analyze` (plus bearer auth when `API_SECRET` is set on the server).
+- `GET /health` and `GET /info` on the API remain public; the UI calls
+  `POST /analyze` plus `GET /history` and `GET /analyses/{id}` for the
+  history section (bearer auth when `API_SECRET` is set on the server).
+- The "Últimos análisis" section lists `GET /history` and re-renders
+  `GET /analyses/{id}` through the same results pipeline; both calls reuse
+  the stored bearer key. No extra origins, CSP or service-worker changes.

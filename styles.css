@@ -1232,3 +1232,59 @@ a {
     scroll-behavior: auto !important;
   }
 }
+
+/* History ----------------------------------------------------------- */
+
+.history-list {
+  display: grid;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.history-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+  font: inherit;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.history-item:hover,
+.history-item:focus-visible {
+  border-color: var(--brand);
+}
+
+.history-item.is-busy {
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+.history-item-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.history-item-date {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.history-item-location {
+  display: block;
+  margin-top: 4px;
+  font-weight: 600;
+}
+
+.history-item-stats {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
