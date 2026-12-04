@@ -86,9 +86,15 @@ const STATUS = {
   unknown: { label: "Sin datos", tone: "unknown" },
 };
 const LEVELS = {
-  green: { label: "Óptima", tone: "green" },
-  yellow: { label: "Media", tone: "yellow" },
-  red: { label: "Mínima", tone: "red" },
+  green: { label: "Empieza aquí", tone: "green" },
+  yellow: { label: "Buen precio", tone: "yellow" },
+  red: { label: "No bajes de aquí", tone: "red" },
+};
+const DISTANCE_BASIS = {
+  road: "Distancias por camino",
+  mixed: "Distancias mixtas (camino + estimadas)",
+  approximate: "Distancias aproximadas (línea recta)",
+  unavailable: "Distancias no disponibles",
 };
 const POSTED_LEVEL = {
   green: { label: "Verde", tone: "green" },
@@ -339,10 +345,8 @@ function tollText(value) {
   return "No disponible";
 }
 
-function accessorialHint(calc) {
-  if (!isFiniteNumber(calc?.accessorial_total) || Number(calc.accessorial_total) <= 0) {
-    return null;
-  }
+function extrasHint(calc) {
+  if (!calc) return null;
   const parts = [];
   if (calc.extra_stops) {
     parts.push(`${calc.extra_stops} parada(s) extra ${money(calc.extra_stops_cost)}`);
@@ -350,14 +354,32 @@ function accessorialHint(calc) {
   if (isFiniteNumber(calc.liftgate_cost) && Number(calc.liftgate_cost) > 0) {
     parts.push(`liftgate ${money(calc.liftgate_cost)}`);
   }
-  parts.push(`total ${money(calc.accessorial_total)}`);
+  if (isFiniteNumber(calc.heavy_surcharge) && Number(calc.heavy_surcharge) > 0) {
+    parts.push(`recargo pesado ${money(calc.heavy_surcharge)}`);
+  }
+  if (isFiniteNumber(calc.direct_surcharge) && Number(calc.direct_surcharge) > 0) {
+    parts.push(`recargo directo ${money(calc.direct_surcharge)}`);
+  }
+  if (isFiniteNumber(calc.accessorial_total) && Number(calc.accessorial_total) > 0) {
+    parts.push(`total ${money(calc.accessorial_total)}`);
+  }
+  if (!parts.length) return null;
   return el(
     "p",
     {
       class: "hint",
-      text: `Cargos extra incluidos en los precios: ${parts.join(" · ")}`,
+      text: `Extras y recargos incluidos en los precios: ${parts.join(" · ")}`,
     },
   );
+}
+
+function dieselLine(price) {
+  const parts = [`${price.location}: ${money(price.price_per_gallon)}/gal`];
+  if (price.state) parts.push(price.state);
+  if (price.coverage) parts.push(COVERAGE[price.coverage] || price.coverage);
+  if (price.series) parts.push(price.series);
+  if (price.period) parts.push(`semana ${price.period}`);
+  return parts.join(" · ");
 }
 
 function weightText(load, calc) {
@@ -371,6 +393,32 @@ function transitText(calc) {
   const basis =
     TRANSIT[calc?.transit_hours_basis] || calc?.transit_hours_basis || "n/d";
   return `${Number(calc.transit_hours).toFixed(1)} h (${basis})`;
+}
+
+function hoursText(hours) {
+  if (!isFiniteNumber(hours)) return "n/d";
+  const totalMinutes = Math.round(Number(hours) * 60);
+  const wholeHours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  if (wholeHours <= 0) return `${minutes} min`;
+  return minutes ? `${wholeHours} h ${minutes} min` : `${wholeHours} h`;
+}
+
+function dateTimeText(value) {
+  if (!value) return "n/d";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "n/d";
+  return date.toLocaleString("es-AR", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+function percentText(value) {
+  return isFiniteNumber(value) ? `${Math.round(Number(value) * 100)}%` : "n/d";
 }
 
 function boolLabel(value) {
@@ -466,6 +514,8 @@ function renderHero(data) {
       stat("Tarifa publicada", money(calc.posted_rate)),
       stat("Nivel de la oferta", POSTED_LEVEL[calc.posted_level]?.label || "n/d"),
       stat("Margen vs. costo", money(calc.margin_vs_cost)),
+      stat("Al pick up", hoursText(calc.deadhead_hours)),
+      stat("Llegada estimada", dateTimeText(calc.arrival_at)),
     ),
   );
 }
@@ -480,6 +530,7 @@ function renderMetrics(data) {
       metric("Millas totales", miles(calc.total_miles)),
       metric("Cargadas", miles(calc.loaded_miles)),
       metric("Vacías", miles(calc.deadhead_miles)),
+      metric("% cargado", percentText(calc.loaded_share)),
       metric("$/mi total", rpm(calc.posted_rpm_total)),
       metric("$/mi cargado", rpm(calc.posted_rpm_loaded)),
       metric("Break-even $/mi", rpm(calc.break_even_rpm_total)),
@@ -529,12 +580,53 @@ function renderRoute(data) {
           })
         : null,
     ),
+    el("p", {
+      class: "hint",
+      text:
+        DISTANCE_BASIS[data.calculations?.distance_basis] ||
+        data.calculations?.distance_basis ||
+        "Distancias n/d",
+    }),
+    routeDetails(data),
     links.length ? el("div", { class: "link-row" }, ...links) : null,
+  );
+}
+
+function routeDetails(data) {
+  const geo = data.geocoding || [];
+  const route = data.routes || {};
+  const lines = [];
+  for (const item of geo) {
+    if (!item) continue;
+    const parts = [item.label || "n/d"];
+    if (item.source && item.source !== "unavailable") parts.push(`fuente ${item.source}`);
+    if (isFiniteNumber(item.confidence)) parts.push(`confianza ${Math.round(item.confidence * 100)}%`);
+    if (item.postcode) parts.push(`código ${item.postcode}`);
+    lines.push(parts.join(" · "));
+    if (item.error) lines.push(`⚠ ${item.error}`);
+  }
+  for (const key of ["deadhead", "loaded"]) {
+    const seg = route[key];
+    if (!seg) continue;
+    const parts = [`${seg.from_label} → ${seg.to_label}`];
+    if (seg.provider) parts.push(seg.provider);
+    if (seg.method) parts.push(seg.method === "road" ? "por camino" : seg.method === "haversine" ? "línea recta" : "sin ruta");
+    if (seg.toll === true) parts.push("peajes");
+    lines.push(parts.join(" · "));
+    if (seg.error) lines.push(`⚠ ${seg.error}`);
+  }
+  if (!lines.length) return null;
+  return el(
+    "details",
+    { class: "details" },
+    el("summary", { text: "Detalle de ubicaciones y ruta" }),
+    el("ul", { class: "plain-list" }, ...lines.map((line) => el("li", { text: line }))),
   );
 }
 
 function renderNegotiation(data) {
   const neg = data.negotiation || {};
+  const calc = data.calculations || {};
   const levels = ["green", "yellow", "red"].map((key) => {
     const level = neg[key];
     const meta = LEVELS[key];
@@ -570,14 +662,17 @@ function renderNegotiation(data) {
         : null,
     );
   });
-  const phrases = (neg.broker_phrases || []).map((phrase) =>
-    el(
+  const phrases = (neg.broker_phrases || []).map((phrase) => {
+    const en = typeof phrase === "string" ? phrase : phrase?.en || "";
+    const es = typeof phrase === "string" ? "" : phrase?.es || "";
+    return el(
       "li",
       { class: "phrase" },
-      el("p", { text: `"${phrase}"` }),
-      copyButton(phrase),
-    ),
-  );
+      el("p", { text: `"${en}"` }),
+      es ? el("p", { class: "hint", text: es }) : null,
+      copyButton(en || es),
+    );
+  });
   const basis =
     neg.basis === "rate-based"
       ? "Rates por milla + extras"
@@ -586,6 +681,12 @@ function renderNegotiation(data) {
     "Precios y negociación",
     el("p", { class: "hint", text: `Base: ${basis}` }),
     el("div", { class: "price-grid" }, ...levels),
+    calc.below_minimum
+      ? el("p", {
+          class: "hint",
+          text: "La tarifa publicada está por debajo de tu mínimo (nivel rojo).",
+        })
+      : null,
     neg.rationale?.length
       ? el(
           "div",
@@ -622,19 +723,27 @@ function renderCosts(data) {
       "div",
       { class: "metric-grid" },
       metric("Diésel", diesel),
+      metric("Rendimiento", isFiniteNumber(calc.mpg) ? `${calc.mpg} MPG` : "n/d"),
       metric("Galones", number(calc.fuel_gallons, 2)),
       metric("Costo combustible", money(calc.fuel_cost)),
-      metric("Peajes", tollText(calc.toll_present)),
-      metric("Peso", weightText(load, calc)),
-      metric("Tránsito cargado", transitText(calc)),
+      metric("Diésel $/mi", rpm(calc.fuel_cost_per_mile)),
+      metric("Peajes", calc.toll_cost_note || tollText(calc.toll_present)),
+      isFiniteNumber(calc.surcharge_total) && Number(calc.surcharge_total) > 0
+        ? metric("Recargos", money(calc.surcharge_total))
+        : null,
       metric("Piso de costo", money(calc.cost_floor)),
       metric("Margen vs. costo", money(calc.margin_vs_cost)),
+      metric("Peso", weightText(load, calc)),
+      metric("Tránsito cargado", transitText(calc)),
     ),
-    accessorialHint(calc),
+    extrasHint(calc),
     el("p", {
       class: "hint",
       text: `Cobertura de diésel: ${coverage}${period}`,
     }),
+    calc.computed_at
+      ? el("p", { class: "hint", text: `Calculado: ${dateTimeText(calc.computed_at)}` })
+      : null,
     fuel.error
       ? el("p", { class: "hint", text: `Diésel: ${fuel.error}` })
       : null,
@@ -646,13 +755,7 @@ function renderCosts(data) {
         ? el(
             "ul",
             { class: "plain-list" },
-            ...prices.map((price) =>
-              el("li", {
-                text: `${price.location}: ${money(price.price_per_gallon)}/gal · ${
-                  COVERAGE[price.coverage] || price.coverage || "n/d"
-                }${price.period ? ` · ${price.period}` : ""}`,
-              }),
-            ),
+            ...prices.map((price) => el("li", { text: dieselLine(price) })),
           )
         : el("p", { class: "hint", text: "Sin detalle disponible." }),
     ),
@@ -743,6 +846,12 @@ function renderWeather(data) {
                       .join(" · "),
                   })
                 : null,
+              alert.matched_points?.length
+                ? el("p", {
+                    class: "hint",
+                    text: `Puntos: ${alert.matched_points.join(", ")}`,
+                  })
+                : null,
               alert.description
                 ? el("p", {
                     class: "weather-description",
@@ -783,6 +892,10 @@ function renderMarket(data) {
     : "n/d";
   return card(
     "Mercado",
+    el("p", {
+      class: "hint",
+      text: "Solo referencia: estos datos no entran en el cálculo de precios.",
+    }),
     market.headline
       ? el("p", { class: "market-headline", text: market.headline })
       : null,
@@ -802,6 +915,7 @@ function renderMarket(data) {
       lane && isFiniteNumber(lane.rate_per_mile)
         ? metric("Tarifa del lane", `${money(lane.rate_per_mile)}/mi`)
         : null,
+      lane?.change_7d ? metric("Cambio 7d", lane.change_7d) : null,
       market.updated_at ? metric("Actualizado", market.updated_at) : null,
     ),
   );
@@ -899,10 +1013,19 @@ function renderDataQuality(data) {
 }
 
 function renderRaw(data) {
+  const id = data.analysis_id;
   return el(
     "details",
     { class: "details details-card card" },
     el("summary", { text: "Ver respuesta completa (JSON)" }),
+    id
+      ? el(
+          "p",
+          { class: "hint" },
+          el("span", { text: `ID del análisis: ${id} · ` }),
+          copyButton(id),
+        )
+      : null,
     el("pre", { class: "json", text: JSON.stringify(data, null, 2) }),
   );
 }
