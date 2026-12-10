@@ -132,16 +132,6 @@ const DRIVER = {
   team: "Equipo",
   unknown: "Desconocido",
 };
-const SOURCE = {
-  input: "Entrada",
-  "gemini-extraction": "Gemini (extracción)",
-  "gemini-analysis": "Gemini (análisis)",
-  "geoapify-geocoding": "Geoapify (geocodificación)",
-  "geoapify-routing": "Geoapify (ruteo)",
-  eia: "EIA (diésel)",
-  "freight-data-watch": "Freight Data Watch (mercado)",
-  nws: "NWS (clima)",
-};
 
 function isFiniteNumber(value) {
   return (
@@ -522,6 +512,12 @@ function renderHero(data) {
 
 function renderMetrics(data) {
   const calc = data.calculations || {};
+  const sourceNote =
+    calc.miles_source === "capture"
+      ? "Las millas usadas en el cálculo son las que muestra la oferta (captura)."
+      : calc.miles_source === "mixed"
+        ? "Algunas millas vienen de la oferta y otras se calcularon por carretera."
+        : null;
   return card(
     "Métricas clave",
     el(
@@ -535,6 +531,7 @@ function renderMetrics(data) {
       metric("$/mi cargado", rpm(calc.posted_rpm_loaded)),
       metric("Break-even $/mi", rpm(calc.break_even_rpm_total)),
     ),
+    sourceNote ? el("p", { class: "note", text: sourceNote }) : null,
   );
 }
 
@@ -1471,19 +1468,23 @@ function relativeTime(iso) {
   return `hace ${Math.round(days / 7)} sem`;
 }
 
-// `location` in the history is the JSON string of the LocationInput sent.
+// `location` in the history is the LocationInput object sent; rows stored
+// before the backend parsed it on read are the raw JSON string of it.
 function historyLocationText(raw) {
-  if (typeof raw !== "string" || !raw.trim()) return "Ubicación n/d";
-  try {
-    const parsed = JSON.parse(raw);
-    if (parsed?.text) return parsed.text;
-    if (isFiniteNumber(parsed?.lat) && isFiniteNumber(parsed?.lon)) {
-      return `GPS (${Number(parsed.lat).toFixed(3)}, ${Number(parsed.lon).toFixed(3)})`;
+  let parsed = raw;
+  if (typeof parsed === "string") {
+    if (!parsed.trim()) return "Ubicación n/d";
+    try {
+      parsed = JSON.parse(parsed);
+    } catch {
+      return parsed;
     }
-    return "Ubicación n/d";
-  } catch {
-    return raw;
   }
+  if (parsed?.text) return parsed.text;
+  if (isFiniteNumber(parsed?.lat) && isFiniteNumber(parsed?.lon)) {
+    return `GPS (${Number(parsed.lat).toFixed(3)}, ${Number(parsed.lon).toFixed(3)})`;
+  }
+  return "Ubicación n/d";
 }
 
 function historyRow(item) {
