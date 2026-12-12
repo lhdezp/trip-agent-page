@@ -331,25 +331,61 @@ function routePoint(label, geo, icon, stop) {
   );
 }
 
-function segment(label, routeSegment) {
+function segment(label, routeSegment, captureMiles) {
+  const fromCapture = isFiniteNumber(captureMiles);
+  const hasRoute = isFiniteNumber(routeSegment?.distance_miles);
+  const value = fromCapture ? captureMiles : routeSegment?.distance_miles;
   const method =
     routeSegment?.method === "haversine"
       ? "Distancia aproximada"
       : routeSegment?.method === "road"
         ? "Ruta por camino"
-        : "Sin ruta";
+        : null;
+  const parts = [durationText(routeSegment?.duration_seconds)];
+  parts.push(
+    fromCapture ? "Millas de la oferta" : hasRoute ? "Millas calculadas" : "Sin millas",
+  );
+  if (hasRoute && !fromCapture && method) parts.push(method);
   return el(
     "div",
     { class: "segment" },
     el("span", { class: "segment-label", text: label }),
     el("strong", {
       class: "segment-value",
-      text: miles(routeSegment?.distance_miles),
+      text: miles(value),
     }),
     el("span", {
       class: "hint",
-      text: `${durationText(routeSegment?.duration_seconds)} · ${method}`,
+      text: parts.join(" · "),
     }),
+  );
+}
+
+function calculatedDistances(route) {
+  const rows = [
+    { label: "Vacío hasta la recogida", seg: route?.deadhead },
+    { label: "Cargado", seg: route?.loaded },
+  ].filter(({ seg }) => isFiniteNumber(seg?.distance_miles));
+  if (!rows.length) return null;
+  return el(
+    "div",
+    { class: "subsection" },
+    el("h3", { text: "Distancia calculada entre los puntos" }),
+    el(
+      "ul",
+      { class: "plain-list" },
+      ...rows.map(({ label, seg }) =>
+        el("li", {
+          text: `${label}: ${miles(seg.distance_miles)} · ${
+            seg.method === "road"
+              ? "por camino"
+              : seg.method === "haversine"
+                ? "línea recta"
+                : "sin ruta"
+          }`,
+        }),
+      ),
+    ),
   );
 }
 
@@ -587,9 +623,10 @@ function renderRoute(data) {
     el(
       "div",
       { class: "route-segments" },
-      segment("Vacío hasta la recogida", route.deadhead),
-      segment("Cargado", route.loaded),
+      segment("Vacío hasta la recogida", route.deadhead, data.load?.deadhead_miles),
+      segment("Cargado", route.loaded, data.load?.loaded_miles),
     ),
+    calculatedDistances(route),
     el(
       "div",
       { class: "badges" },
