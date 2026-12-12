@@ -10,9 +10,10 @@ const state = {
   loading: false,
 };
 
-function storedApiKey() {
+function getApiKey() {
   try {
-    return window.localStorage.getItem(AUTH_STORAGE_KEY);
+    const key = window.localStorage.getItem(AUTH_STORAGE_KEY);
+    return key && key.trim() ? key.trim() : null;
   } catch {
     return null;
   }
@@ -33,6 +34,29 @@ function clearStoredKey() {
   } catch {
     // Storage can be unavailable in private mode; the key simply stops being sent.
   }
+}
+
+function goToLogin(reason) {
+  window.location.replace(`login.html?reason=${encodeURIComponent(reason)}`);
+}
+
+// No authenticated request leaves without a key: send the user to log in first.
+function requireApiKey() {
+  if (!storageAvailable()) {
+    goToLogin("storage");
+    return null;
+  }
+  const apiKey = getApiKey();
+  if (!apiKey) {
+    goToLogin("missing");
+    return null;
+  }
+  return apiKey;
+}
+
+function handleUnauthorized() {
+  clearStoredKey();
+  goToLogin("invalid");
 }
 
 const dom = {
@@ -1086,30 +1110,6 @@ function showResultsError(message) {
   dom.resultsStatus.textContent = "El análisis falló.";
 }
 
-function showAuthError() {
-  dom.results.replaceChildren(
-    el(
-      "section",
-      { class: "card" },
-      el("h2", { class: "card-title", text: "Se necesita una clave de acceso" }),
-      el(
-        "div",
-        { class: "alert alert-error" },
-        el("strong", { text: "Clave inválida" }),
-        " La clave guardada no fue aceptada por la API. Volvé a ingresarla.",
-      ),
-      el(
-        "div",
-        {},
-        el("a", { class: "button button-primary", href: "login.html", text: "Reingresar clave" }),
-      ),
-    ),
-  );
-  dom.results.hidden = false;
-  dom.emptyState.hidden = true;
-  dom.resultsStatus.textContent = "La clave de acceso no es válida.";
-}
-
 function clearFormError() {
   dom.formError.hidden = true;
   dom.formError.textContent = "";
@@ -1307,18 +1307,20 @@ async function submitAnalysis(event) {
     return;
   }
 
+  const apiKey = requireApiKey();
+  if (!apiKey) return;
+
   setLoading(true);
   renderLoading();
   revealResults();
 
   try {
-    const apiKey = storedApiKey();
     const response = await fetch(`${API_BASE}/analyze`, {
       method: "POST",
       credentials: "omit",
       headers: {
         "Content-Type": "application/json",
-        ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
+        Authorization: `Bearer ${apiKey}`,
       },
       body: JSON.stringify({
         images_base64: [state.imageDataUrl],
@@ -1327,7 +1329,7 @@ async function submitAnalysis(event) {
     });
 
     if (response.status === 401) {
-      showAuthError();
+      handleUnauthorized();
       return;
     }
 
@@ -1518,15 +1520,16 @@ function historyRow(item) {
 }
 
 async function loadHistory() {
-  const apiKey = storedApiKey();
+  const apiKey = requireApiKey();
+  if (!apiKey) return;
   dom.historyStatus.textContent = "Cargando historial…";
   try {
     const response = await fetch(`${API_BASE}/history?limit=20`, {
       credentials: "omit",
-      headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {},
+      headers: { Authorization: `Bearer ${apiKey}` },
     });
     if (response.status === 401) {
-      dom.historyStatus.textContent = "Necesitás una clave de acceso válida para ver el historial.";
+      handleUnauthorized();
       return;
     }
     if (!response.ok) {
@@ -1550,18 +1553,23 @@ async function openStoredAnalysis(analysisId, button) {
   if (openingAnalysis) return;
   openingAnalysis = analysisId;
   button?.classList.add("is-busy");
+  const apiKey = requireApiKey();
+  if (!apiKey) {
+    openingAnalysis = null;
+    button?.classList.remove("is-busy");
+    return;
+  }
   try {
-    const apiKey = storedApiKey();
     const response = await fetch(`${API_BASE}/analyses/${analysisId}`, {
       credentials: "omit",
-      headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {},
+      headers: { Authorization: `Bearer ${apiKey}` },
     });
     if (response.status === 404) {
       dom.historyStatus.textContent = "Ese análisis ya no existe en el servidor.";
       return;
     }
     if (response.status === 401) {
-      showAuthError();
+      handleUnauthorized();
       return;
     }
     if (!response.ok) {
@@ -1594,11 +1602,8 @@ function init() {
     });
   }
 
-  // No key in this browser (and storage is available to know that): log in first.
-  if (storageAvailable() && !storedApiKey()) {
-    window.location.replace("login.html");
-    return;
-  }
+  // No usable key (missing or blocked storage): log in before anything else.
+  if (!requireApiKey()) return;
 
   try {
     // The API now uses a fixed server-side MPG; clean up the legacy key.

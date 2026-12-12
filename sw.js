@@ -1,5 +1,5 @@
 // Offline shell cache. API calls are cross-origin and pass through untouched.
-const CACHE_NAME = "trip-agent-v1";
+const CACHE_NAME = "trip-agent-v2";
 const PRECACHE_URLS = [
   "/",
   "/index.html",
